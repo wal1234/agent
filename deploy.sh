@@ -2,7 +2,7 @@
 set -e
 
 # 自动部署脚本 for LLM集成项目
-# 支持 Ubuntu 20.04+/Debian 10+
+# 支持 Ubuntu 20.04+/Debian 10+/CentOS 7+/OpenCloudOS 9+
 
 echo "=== 开始自动部署 ==="
 
@@ -29,9 +29,13 @@ echo "=== 安装系统依赖 ==="
 if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
     apt update -y
     apt install -y git python3.9 python3-pip python3.9-venv nginx curl wget
-elif [ "$OS" = "centos" ] || [ "$OS" = "rhel" ] || [ "$OS" = "opencloudos" ]; then
+elif [ "$OS" = "centos" ] || [ "$OS" = "rhel" ]; then
     yum install -y epel-release
     yum install -y git python3.9 python3.9-pip nginx curl wget
+elif [ "$OS" = "opencloudos" ]; then
+    # 适配OpenCloudOS 9+，启用CRB仓库
+    dnf config-manager --set-enabled crb -y 2>/dev/null || true
+    dnf install -y git python3 python3-pip nginx curl wget -y
 else
     echo "错误: 不支持的操作系统 $OS"
     exit 1
@@ -111,10 +115,17 @@ server {
 NGINX_EOF
 
 # 启用站点配置
-if [ -f /etc/nginx/sites-enabled/default ]; then
-    rm /etc/nginx/sites-enabled/default
+if [ -d /etc/nginx/sites-enabled ]; then
+    if [ -f /etc/nginx/sites-enabled/default ]; then
+        rm /etc/nginx/sites-enabled/default
+    fi
+    ln -sf /etc/nginx/sites-available/llm-app /etc/nginx/sites-enabled/
+else
+    # 适配CentOS/OpenCloudOS的Nginx配置路径
+    mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
+    echo "include /etc/nginx/sites-enabled/*.conf;" >> /etc/nginx/nginx.conf
+    ln -sf /etc/nginx/sites-available/llm-app /etc/nginx/sites-enabled/
 fi
-ln -sf /etc/nginx/sites-available/llm-app /etc/nginx/sites-enabled/
 
 # 验证Nginx配置
 nginx -t
