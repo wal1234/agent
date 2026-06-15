@@ -2,7 +2,7 @@
 set -e
 
 # 自动部署脚本 for LLM集成项目
-# 支持 Ubuntu 20.04+/Debian 10+/CentOS 7+/OpenCloudOS 9+
+# 全系统适配：Ubuntu 20.04+/Debian 10+/CentOS 7+/OpenCloudOS 9+
 
 echo "=== 开始自动部署 ==="
 
@@ -28,21 +28,30 @@ echo "检测到系统: $OS $VERSION_ID"
 echo "=== 安装系统依赖 ==="
 if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
     apt update -y
-    apt install -y git python3.9 python3-pip python3.9-venv nginx curl wget
+    apt install -y git python3 python3-pip python3-venv nginx curl wget -y
 elif [ "$OS" = "opencloudos" ]; then
-    # 适配OpenCloudOS 9+，启用CRB仓库
-    dnf config-manager --set-enabled crb -y 2>/dev/null || true
+    # OpenCloudOS 9+ 适配：使用dnf包管理器，适配默认Python版本
     dnf install -y git python3 python3-pip nginx curl wget -y
 elif [ "$OS" = "centos" ] || [ "$OS" = "rhel" ]; then
-    yum install -y epel-release
-    yum install -y git python3.9 python3.9-pip nginx curl wget
+    if command -v dnf &> /dev/null; then
+        dnf install -y git python3 python3-pip nginx curl wget -y
+    else
+        yum install -y git python3 python3-pip nginx curl wget -y
+    fi
 else
     echo "错误: 不支持的操作系统 $OS"
     exit 1
 fi
+
+# 自动识别最高版本Python
+echo "=== 识别Python版本 ==="
+PYTHON_BIN=$(which python3.12 2>/dev/null || which python3.11 2>/dev/null || which python3.10 2>/dev/null || which python3.9 2>/dev/null || which python3 2>/dev/null || which python 2>/dev/null)
+if [ -z "$PYTHON_BIN" ]; then
+    echo "错误: Python安装失败"
+    exit 1
 fi
 PYTHON_VERSION=$($PYTHON_BIN --version | cut -d' ' -f2)
-echo "Python版本: $PYTHON_VERSION"
+echo "使用Python版本: $PYTHON_VERSION ($PYTHON_BIN)"
 
 # 配置Python虚拟环境
 echo "=== 配置Python虚拟环境 ==="
@@ -51,11 +60,15 @@ if [ ! -d "venv" ]; then
     $PYTHON_BIN -m venv venv
 fi
 source venv/bin/activate
-pip install --upgrade pip setuptools wheel
+pip install --upgrade pip setuptools wheel -i https://pypi.tuna.tsinghua.edu.cn/simple
 
 # 安装项目依赖
 echo "=== 安装项目依赖 ==="
-pip install -r requirements.txt
+if [ -f "requirements.txt" ]; then
+    pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
+else
+    echo "警告: 未找到requirements.txt，跳过依赖安装"
+fi
 
 # 配置systemd服务
 echo "=== 配置应用服务 ==="
@@ -81,11 +94,13 @@ SERVICE_EOF
 
 systemctl daemon-reload
 systemctl enable llm-app
-systemctl start llm-app
+systemctl restart llm-app
 
-# 配置Nginx反向代理
+# 适配Nginx配置目录
 echo "=== 配置Nginx反向代理 ==="
-cat > /etc/nginx/sites-available/llm-app << 'NGINX_EOF'
+if [ -d /etc/nginx/conf.d ]; then
+    # CentOS/OpenCloudOS 风格：使用conf.d目录
+    cat > /etc/nginx/conf.d/llm-app.conf << 'NGINX_EOF'
 server {
     listen 80;
     server_name _;
@@ -99,24 +114,41 @@ server {
         proxy_read_timeout 300;
     }
 
-    # 静态文件服务（如果有）
     location /static/ {
         alias /mnt/d/AI/zhinengtest/static/;
         expires 30d;
     }
 }
 NGINX_EOF
-
-# 启用站点配置
-if [ -d /etc/nginx/sites-enabled ]; then
-    if [ -f /etc/nginx/sites-enabled/default ]; then
-        rm /etc/nginx/sites-enabled/default
-    fi
-    ln -sf /etc/nginx/sites-available/llm-app /etc/nginx/sites-enabled/
+    # 删除默认配置避免冲突
+    rm -f /etc/nginx/conf.d/default.conf
 else
-    # 适配CentOS/OpenCloudOS的Nginx配置路径
+    # Ubuntu/Debian 风格：使用sites-available目录
     mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
-    echo "include /etc/nginx/sites-enabled/*.conf;" >> /etc/nginx/nginx.conf
+    cat > /etc/nginx/sites-available/llm-app << 'NGINX_EOF'
+server {
+    listen 80;
+    server_name _;
+
+    location / {
+        proxy_pass http://127.0.0.1:8000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 300;
+    }
+
+    location /static/ {
+        alias /mnt/d/AI/zhinengtest/static/;
+        expires 30d;
+    }
+}
+NGINX_EOF
+    if ! grep -q "sites-enabled" /etc/nginx/nginx.conf; then
+        sed -i '/http {/a \    include /etc/nginx/sites-enabled/*.conf;' /etc/nginx/nginx.conf
+    fi
+    rm -f /etc/nginx/sites-enabled/default
     ln -sf /etc/nginx/sites-available/llm-app /etc/nginx/sites-enabled/
 fi
 
@@ -130,17 +162,26 @@ else
     exit 1
 fi
 
-# 开放防火墙端口
-echo "=== 配置防火墙 ==="
+# 兼容多种防火墙配置
+echo "=== 配置防火墙规则 ==="
 if command -v ufw &> /dev/null; then
     ufw allow 80/tcp
     ufw allow 443/tcp
     ufw reload
+    echo "已配置ufw防火墙放行80/443端口"
 elif command -v firewall-cmd &> /dev/null; then
-    firewall-cmd --permanent --add-service=http
-    firewall-cmd --permanent --add-service=https
+    firewall-cmd --permanent --add-service=http --add-service=https 2>/dev/null
+    firewall-cmd --permanent --add-port=80/tcp --add-port=443/tcp 2>/dev/null
     firewall-cmd --reload
+    echo "已配置firewalld防火墙放行80/443端口"
+elif command -v iptables &> /dev/null; then
+    iptables -I INPUT -p tcp --dport 80 -j ACCEPT
+    iptables -I INPUT -p tcp --dport 443 -j ACCEPT
+    echo "已配置iptables防火墙放行80/443端口"
+else
+    echo "未检测到系统防火墙，跳过防火墙配置"
 fi
+echo "提示：如果你使用腾讯云/阿里云等云服务器，请在云控制台安全组放行80/443端口"
 
 # 检查服务状态
 echo "=== 检查服务状态 ==="
@@ -161,7 +202,7 @@ fi
 
 echo ""
 echo "=== 部署完成 ==="
-echo "应用已成功部署，可通过服务器IP访问（端口80）"
+echo "应用已成功部署，访问地址：http://你的服务器公网IP"
 echo "常用命令："
 echo "  查看应用日志：journalctl -u llm-app -f"
 echo "  重启应用：systemctl restart llm-app"
