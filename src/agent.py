@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -31,13 +32,22 @@ from .utils.llm_client import load_llm_config
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_CONFIG_PATH = "config/config.yaml"
+# 项目根锚定（src/agent.py → 上溯一级）；优先环境变量 DEFECT_HUNTER_HOME
+PROJECT_ROOT = Path(os.environ.get("DEFECT_HUNTER_HOME") or
+                     Path(__file__).resolve().parent.parent)
+DEFAULT_CONFIG_PATH = str(PROJECT_ROOT / "config" / "config.yaml")
+DEFAULT_KB_PATH = str(PROJECT_ROOT / "data" / "knowledge_base" / "defects.jsonl")
 
 
 class DefectHunterAgent:
     """生产缺陷神探智能体"""
 
-    def __init__(self, config_path: str = DEFAULT_CONFIG_PATH):
+    def __init__(self, config_path: Optional[str] = None):
+        # 允许通过环境变量 DEFECT_HUNTER_CONFIG 指定配置；都为 None 则用默认根路径
+        config_path = (config_path
+                        or os.environ.get("DEFECT_HUNTER_CONFIG")
+                        or DEFAULT_CONFIG_PATH)
+        self.config_path = config_path
         self.config = self._load_config(config_path)
 
         # 基础组件
@@ -46,8 +56,12 @@ class DefectHunterAgent:
         self.sanitizer = Sanitizer.from_config(self.config)
 
         kb_cfg = self.config.get("knowledge_base", {})
-        kb_path = kb_cfg.get("path", "data/knowledge_base/defects.jsonl")
+        kb_path = kb_cfg.get("path") or DEFAULT_KB_PATH
+        # 相对路径锚定到项目根
+        if not os.path.isabs(kb_path):
+            kb_path = str(PROJECT_ROOT / kb_path)
         kb_threshold = kb_cfg.get("similarity_threshold", 0.3)
+        logger.info("DefectHunterAgent: config=%s kb=%s", config_path, kb_path)
 
         # ===== P0 分析器 =====
         self.quality_analyzer = QualityAnalyzer()

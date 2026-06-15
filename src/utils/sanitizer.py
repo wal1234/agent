@@ -1,7 +1,3 @@
-"""
-数据脱敏工具：自动检测并替换敏感信息
-支持密码、token、IP、手机号、身份证等敏感数据脱敏
-"""
 """敏感信息脱敏工具
 
 依据 config.yaml 中的 sanitizer 规则对输入文本进行脱敏，
@@ -51,11 +47,11 @@ class Sanitizer:
     def __init__(self, rules: List[Dict[str, str]] = None, enable: bool = True):
         self.enable = enable
         self.rules = rules if rules is not None else self.DEFAULT_RULES
-        # 预编译正则
-        self._compiled = [
-            (re.compile(r["pattern"]), r["replacement"], r["type"])
-            for r in self.rules
-        ]
+        # 仅启用时预编译，禁用时省去开销
+        self._compiled = (
+            [(re.compile(r["pattern"]), r["replacement"], r["type"]) for r in self.rules]
+            if self.enable else []
+        )
 
     def sanitize(self, text: str) -> str:
         """脱敏文本"""
@@ -67,9 +63,9 @@ class Sanitizer:
         return result
 
     def sanitize_dict(self, data: Dict[str, Any]) -> Dict[str, Any]:
-        """递归脱敏字典中所有字符串值"""
+        """递归脱敏字典中所有字符串值（即使禁用也返回浅拷贝，避免污染输入）"""
         if not self.enable:
-            return data
+            return dict(data)
         out = {}
         for k, v in data.items():
             if isinstance(v, str):

@@ -1,5 +1,6 @@
 from src.models.defect import Defect
 from typing import List
+import logging
 from src.utils.formatter import MarkdownFormatter
 from src.utils.sanitizer import Sanitizer
 from src.utils.llm_client import LLMClient
@@ -17,6 +18,8 @@ from collections import Counter, defaultdict
 from typing import List, Dict, Any, Tuple, Optional
 
 from ..prompts import PromptTemplates
+
+logger = logging.getLogger(__name__)
 
 
 class TrendAnalyzer:
@@ -420,5 +423,6 @@ class TrendAnalyzer:
 
         try:
             return self.llm.complete(PromptTemplates.SYSTEM_BASE, prompt)
-        except Exception:
+        except Exception as e:
+            logger.warning("Trend LLM strategy failed: %s", e)
             return None

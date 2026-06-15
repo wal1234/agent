@@ -10,6 +10,7 @@ V2（批量）：基于全部台账数据做团队/人员两级画像，识别�
 4. 责任比规范化建议
 """
 
+import logging
 import re
 from collections import Counter, defaultdict
 from typing import List, Dict, Any, Optional, Tuple
@@ -17,6 +18,8 @@ from typing import List, Dict, Any, Optional, Tuple
 from ..models import Defect
 from ..utils import LLMClient, Sanitizer, MarkdownFormatter
 from ..prompts import PromptTemplates
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
@@ -135,8 +138,12 @@ class ResponsibilityAnalyzer:
             context=clean_context,
         )
         try:
-            return self.llm.complete(PromptTemplates.SYSTEM_BASE, prompt)
+            result = self.llm.complete(PromptTemplates.SYSTEM_BASE, prompt)
+            if not result:
+                return self._single_fallback(defect, leak_hints, "LLM 未配置或返回空")
+            return result
         except Exception as e:
+            logger.warning("Responsibility LLM call failed: %s", e)
             return self._single_fallback(defect, leak_hints, str(e))
 
     # ============ V2: 批量责任画像 ============
@@ -336,20 +343,21 @@ class ResponsibilityAnalyzer:
 
     # ---------- 单条降级 ----------
     def _build_defect_info(self, defect: Defect) -> str:
+        sanitize = self.sanitizer.sanitize
         rows = [
             f"- **ID**: {defect.id}",
-            f"- **缺陷名称**: {self.sanitizer.sanitize(defect.defect_name or '')}",
-            f"- **模块**: {defect.module}",
+            f"- **缺陷名称**: {sanitize(defect.defect_name or '')}",
+            f"- **模块**: {sanitize(defect.module or '')}",
             f"- **优先级**: {defect.priority.value}",
-            f"- **问题类型**: {defect.problem_type or '未指定'}",
-            f"- **责任端**: {defect.issue_owner or '未指定'}",
-            f"- **开发**: {defect.dev_owner or '未指派'}",
-            f"- **测试**: {defect.test_owner or '未指派'}",
+            f"- **问题类型**: {sanitize(defect.problem_type or '未指定')}",
+            f"- **责任端**: {sanitize(defect.issue_owner or '未指定')}",
+            f"- **开发**: {sanitize(defect.dev_owner or '未指派')}",
+            f"- **测试**: {sanitize(defect.test_owner or '未指派')}",
             f"- **责任比**: {defect.responsibility_ratio or defect.responsibility or '未划分'}",
-            f"- **发现渠道**: {defect.discovery_channel or '未指定'}",
+            f"- **发现渠道**: {sanitize(defect.discovery_channel or '未指定')}",
         ]
         if defect.root_cause:
-            rows.append(f"- **根因**: {self.sanitizer.sanitize(defect.root_cause)[:300]}")
+            rows.append(f"- **根因**: {sanitize(defect.root_cause)[:300]}")
         return "\n".join(rows)
 
     def _single_fallback(self, defect: Defect,

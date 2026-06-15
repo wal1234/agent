@@ -6,12 +6,15 @@
 3. 降级时不再只输出骨架，而是输出本地 5Why 框架
 """
 
+import logging
 import re
 from typing import Optional
 
 from ..models import Defect
 from ..utils import LLMClient, Sanitizer, MarkdownFormatter
 from ..prompts import PromptTemplates
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
@@ -93,7 +96,8 @@ class RCAAnalyzer:
 
     @staticmethod
     def extract_module(log: str) -> str:
-        m = re.search(r"(?:at\s+)?([\w.]+?)(?:Service|Controller|Manager)", log)
+        # 用首字母大写边界，避免匹配 com.serviceImpl 这类小写包名
+        m = re.search(r"\b([A-Z]\w+?)(?:Service|Controller|Manager)\b", log)
         if m:
             return m.group(1).split(".")[-1]
         return ""
@@ -119,26 +123,32 @@ class RCAAnalyzer:
             raw_log=clean_log or "（未提供日志）",
         )
         try:
-            return self.llm.complete(system_prompt, prompt)
+            result = self.llm.complete(system_prompt, prompt)
+            if not result:
+                return self._fallback(defect, error_type, module, clean_log,
+                                       "LLM 未配置或返回空")
+            return result
         except Exception as e:
+            logger.warning("RCA LLM call failed: %s", e)
             return self._fallback(defect, error_type, module, clean_log, str(e))
 
     def _build_defect_info(self, defect: Optional[Defect],
                             error_type: str, module: str) -> str:
         if defect and defect.is_valid:
+            sanitize = self.sanitizer.sanitize
             info = {
                 "ID":            defect.id,
-                "缺陷名称":      self.sanitizer.sanitize(defect.defect_name or ""),
-                "模块":          defect.module,
+                "缺陷名称":      sanitize(defect.defect_name or ""),
+                "模块":          sanitize(defect.module or ""),
                 "优先级":        defect.priority.value,
-                "问题类型":      defect.problem_type or "未指定",
-                "发现渠道":      defect.discovery_channel or "未记录",
-                "根因（已有的）": self.sanitizer.sanitize(defect.root_cause or "无负责人填写，需要分析"),
+                "问题类型":      sanitize(defect.problem_type or "未指定"),
+                "发现渠道":      sanitize(defect.discovery_channel or "未记录"),
+                "根因（已有的）": sanitize(defect.root_cause or "无负责人填写，需要分析"),
             }
             if defect.scope:
-                info["影响范围"] = defect.scope
+                info["影响范围"] = sanitize(defect.scope)
             if defect.fix_status:
-                info["修复状态"] = defect.fix_status
+                info["修复状态"] = sanitize(defect.fix_status)
         else:
             info = {
                 "错误类型":      error_type or "未识别",

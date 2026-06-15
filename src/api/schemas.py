@@ -1,8 +1,13 @@
 """API Pydantic Schema"""
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
+
+PriorityLiteral = Literal["P0", "P1", "P2", "P3",
+                            "HIGH", "MEDIUM", "LOW", "UNKNOWN"]
+DefectTypeLiteral = Literal["CODE_ISSUE", "DESIGN_ISSUE",
+                              "REQUIREMENT_ISSUE", "UNKNOWN"]
 
 
 # ============================================================
@@ -16,10 +21,10 @@ class DefectIn(BaseModel):
     task_id: Optional[str] = None
     module: str = "UNKNOWN"
     has_loss: Optional[bool] = None
-    defect_type: str = "UNKNOWN"
+    defect_type: DefectTypeLiteral = "UNKNOWN"
     problem_type: Optional[str] = None
     discovery_channel: Optional[str] = None
-    priority: str = "UNKNOWN"
+    priority: PriorityLiteral = "UNKNOWN"
     root_cause: Optional[str] = None
     fix_method: Optional[str] = None
     fix_status: Optional[str] = None

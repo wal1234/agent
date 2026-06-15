@@ -308,12 +308,13 @@ def kb_historical_cmd(ctx, output):
 def dedup(ctx, json_file, defect_id, top_k, add_to_kb, output):
     """与知识库进行查重"""
     defects = load_defects(json_file)
-    target = (
-        next((d for d in defects if d.id == defect_id), None)
-        if defect_id else (defects[0] if defects else None)
-    )
+    if defect_id:
+        target = next((d for d in defects if d.id == defect_id), None)
+    else:
+        # 不指定 ID 时，取第一个有效记录而非 defects[0]（可能是空白污染行）
+        target = next((d for d in defects if d.is_valid), None)
     if not target:
-        click.echo("❌ 未找到目标缺陷", err=True)
+        click.echo("❌ 未找到目标缺陷（无 --id 时取第一条有效记录）", err=True)
         sys.exit(1)
     report = ctx.obj["agent"].dedup(target, top_k=top_k)
     _output(report, output or None)

@@ -7,7 +7,15 @@
       "Bash(pip uninstall *)",
       "Bash(chmod +x /mnt/d/AI/zhinengtest/deploy/install.sh /mnt/d/AI/zhinengtest/deploy/backup.sh)",
       "Bash(python *)",
-      "Bash(bash -n deploy.sh)"
+      "Bash(bash -n deploy.sh)",
+      "Bash(sed -n '120,125p' src/analyzers/rca_analyzer.py)",
+      "Bash(sed -n '135,142p' src/analyzers/responsibility_analyzer.py)",
+      "Bash(sed -n '95,108p' src/analyzers/dedup_analyzer.py)",
+      "Bash(sed -n '143,147p' src/utils/llm_client.py)",
+      "Bash(sed -n '335,345p' src/analyzers/kb_analyzer.py)",
+      "Bash(sed -n '365,378p' src/analyzers/cluster_analyzer.py)",
+      "Bash(sed -n '388,400p' src/analyzers/governance_analyzer.py)",
+      "Bash(sed -n '418,430p' src/analyzers/trend_analyzer.py)"
     ]
   }
 }

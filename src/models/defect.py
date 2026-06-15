@@ -150,15 +150,15 @@ class Defect:
     def from_dict(cls, data: Dict[str, Any]) -> "Defect":
         # 复制以免污染调用方
         data = dict(data)
-        # 枚举反序列化
+        # 枚举反序列化（容忍大小写：p0 → P0）
         if "priority" in data and isinstance(data["priority"], str):
             try:
-                data["priority"] = Priority(data["priority"])
+                data["priority"] = Priority(data["priority"].upper())
             except ValueError:
                 data["priority"] = Priority.UNKNOWN
         if "defect_type" in data and isinstance(data["defect_type"], str):
             try:
-                data["defect_type"] = DefectType(data["defect_type"])
+                data["defect_type"] = DefectType(data["defect_type"].upper())
             except ValueError:
                 data["defect_type"] = DefectType.UNKNOWN
 

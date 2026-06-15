@@ -3,10 +3,10 @@ from dataclasses import dataclass, asdict
 from src.models.defect import (
     Defect, Priority, DefectType,
     KNOWN_MODULES, KNOWN_DISCOVERY_CHANNELS, KNOWN_FIX_STATUSES,
-    KNOWN_ISSUE_OWNERS,
 )
-import datetime
 import re
+
+from src.utils.formatter import MarkdownFormatter
 
 """
 质量分析器：检测缺陷数据的质量问题

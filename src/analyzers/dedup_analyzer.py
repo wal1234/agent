@@ -7,6 +7,7 @@
 """
 
 import json
+import logging
 import re
 from pathlib import Path
 from typing import List, Tuple
@@ -14,6 +15,8 @@ from typing import List, Tuple
 from ..models import Defect
 from ..utils import LLMClient, Sanitizer
 from ..prompts import PromptTemplates
+
+logger = logging.getLogger(__name__)
 
 
 class DedupAnalyzer:
@@ -34,13 +37,15 @@ class DedupAnalyzer:
             return []
         defects = []
         with path.open("r", encoding="utf-8") as f:
-            for line in f:
+            for lineno, line in enumerate(f, 1):
                 line = line.strip()
                 if not line:
                     continue
                 try:
                     defects.append(Defect.from_dict(json.loads(line)))
-                except Exception:
+                except Exception as e:
+                    logger.warning("KB line %d skipped (parse error): %s",
+                                    lineno, e)
                     continue
         return defects
 
@@ -100,18 +105,24 @@ class DedupAnalyzer:
             ),
         )
         try:
-            return self.llm.complete(PromptTemplates.SYSTEM_BASE, prompt)
+            result = self.llm.complete(PromptTemplates.SYSTEM_BASE, prompt)
+            if not result:
+                return self._render_local_only(new_defect, candidates,
+                                                "LLM 未配置或返回空")
+            return result
         except Exception as e:
+            logger.warning("Dedup LLM call failed: %s", e)
             return self._render_local_only(new_defect, candidates, str(e))
 
     def _render_defect(self, d: Defect) -> str:
+        sanitize = self.sanitizer.sanitize
         return (
             f"- **ID**: {d.id}\n"
-            f"- **缺陷名称**: {self.sanitizer.sanitize(d.defect_name or '')}\n"
-            f"- **模块**: {d.module}\n"
-            f"- **问题类型**: {d.problem_type or '-'}\n"
-            f"- **根因**: {self.sanitizer.sanitize(d.root_cause or '')[:200]}\n"
-            f"- **修复状态**: {d.fix_status or '-'}"
+            f"- **缺陷名称**: {sanitize(d.defect_name or '')}\n"
+            f"- **模块**: {sanitize(d.module or '')}\n"
+            f"- **问题类型**: {sanitize(d.problem_type or '-')}\n"
+            f"- **根因**: {sanitize(d.root_cause or '')[:200]}\n"
+            f"- **修复状态**: {sanitize(d.fix_status or '-')}"
         )
 
     def _render_empty_kb(self, d: Defect) -> str:

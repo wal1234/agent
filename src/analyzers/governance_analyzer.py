@@ -1,4 +1,5 @@
 from src.analyzers.cluster_analyzer import detect_patterns
+import logging
 from collections import Counter
 """专项治理报告生成器（P1）
 
@@ -20,6 +21,8 @@ from typing import List, Dict, Any, Optional
 
 from ..models import Defect
 from ..utils import LLMClient, Sanitizer, MarkdownFormatter
+
+logger = logging.getLogger(__name__)
 
 
 # ============================================================
@@ -391,5 +394,6 @@ class GovernanceAnalyzer:
                 "回答简洁有力，使用 Markdown 列表。"
             )
             return self.llm.complete(system, prompt)
-        except Exception:
+        except Exception as e:
+            logger.warning("Governance LLM enhancement failed: %s", e)
             return None

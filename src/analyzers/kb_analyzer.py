@@ -184,7 +184,13 @@ class KBAnalyzer:
         kb = self.load_kb()
         if not kb:
             return {
-                "summary": {"total": len(new_defects), "kb_size": 0},
+                "summary": {
+                    "total":      len(new_defects),
+                    "new":        0,
+                    "similar":    0,
+                    "regression": 0,
+                    "kb_size":    0,
+                },
                 "items": [],
                 "warning": "知识库为空，无法做查重",
             }
@@ -336,7 +342,7 @@ class KBAnalyzer:
         md.title("已知问题模式清单（按缺陷数排序）", 2)
         for pid, hits in sorted(pattern_hits.items(), key=lambda x: -len(x[1])):
             pattern_meta = next(p for p in PATTERN_DICT if p["id"] == pid)
-            md.title(f"### {pattern_meta['name']}（{len(hits)} 条）", 3)
+            md.title(f"{pattern_meta['name']}（{len(hits)} 条）", 3)
             md.kv_pairs({
                 "严重度":    pattern_meta["severity"],
                 "责任端":    pattern_meta["owner_hint"],

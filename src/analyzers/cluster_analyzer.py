@@ -16,7 +16,7 @@ from collections import Counter, defaultdict
 
 from ..utils import LLMClient, Sanitizer, MarkdownFormatter
 
-
+logger = logging.getLogger(__name__)
 # ============================================================
 # 业务模式字典（基于真实台账归纳）
 # ============================================================
@@ -368,5 +368,6 @@ class ClusterAnalyzer:
 
         try:
             return self.llm.complete(PromptTemplates.SYSTEM_BASE, prompt)
-        except Exception:
+        except Exception as e:
+            logger.warning("Cluster LLM insight failed: %s", e)
             return None

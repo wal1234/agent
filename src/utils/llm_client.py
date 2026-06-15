@@ -7,27 +7,19 @@ import time
 import logging
 from typing import Optional, Dict, Any
 import yaml
-from pydantic import BaseModel
 
 logger = logging.getLogger(__name__)
 class LLMNotConfiguredError(Exception):
     """LLM未配置API Key时抛出的异常"""
     pass
 ARK_DEFAULT_BASE_URL = "https://ark.cn-beijing.volces.com/api/v3"
+ARK_DEFAULT_MODEL = "glm-5.1"
 PROVIDER_ENV_KEYS = {
     "volcengine": ["ARK_API_KEY", "VOLC_ARK_API_KEY", "VOLCENGINE_API_KEY"],
     "ark": ["ARK_API_KEY", "VOLC_ARK_API_KEY", "VOLCENGINE_API_KEY"],
     "openai": ["OPENAI_API_KEY"],
     "anthropic": ["ANTHROPIC_API_KEY"],
 }
-
-class LLMConfig(BaseModel):
-    provider: str = "ark"
-    model: str = "glm-4"
-    api_key: Optional[str] = None
-    base_url: str = ""
-    max_tokens: int = 4096
-    temperature: float = 0.2
 
 class LLMClient:
     """
@@ -43,7 +35,7 @@ class LLMClient:
     def __init__(
         self,
         provider: str = "volcengine",
-        model: str = "glm-4",
+        model: str = ARK_DEFAULT_MODEL,
         api_key: Optional[str] = None,
         base_url: str = "",
         max_tokens: int = 4096,
@@ -113,6 +105,7 @@ class LLMClient:
             return None
 
         # 指数退避重试
+        last_err: Optional[str] = None
         for retry in range(max_retries):
             try:
                 if self.provider in ("volcengine", "ark", "openai"):
@@ -125,7 +118,7 @@ class LLMClient:
                         max_tokens=self.max_tokens,
                         temperature=self.temperature,
                     )
-                    result = response.choices[0].message.content.strip()
+                    result = response.choices[0].message.content
                 elif self.provider == "anthropic":
                     response = self._client.messages.create(
                         model=self.model,
@@ -136,21 +129,27 @@ class LLMClient:
                         max_tokens=self.max_tokens,
                         temperature=self.temperature,
                     )
-                    result = response.content[0].text.strip()
+                    result = response.content[0].text
                 else:
                     return None
 
-                # 结果有效性校验
-                if result and len(result) > 5 and "error" not in result.lower()[:20]:
-                    return result
-                logger.warning(f"LLM returned invalid result, retry {retry + 1}/{max_retries}")
+                # 仅过滤真正空白的输出，不再做长度/关键词启发式
+                if result and result.strip():
+                    return result.strip()
+                last_err = "empty result"
+                logger.warning("LLM returned empty result, retry %d/%d",
+                                retry + 1, max_retries)
 
             except Exception as e:
-                wait_time = 2 ** retry  # 指数退避：1, 2, 4秒
-                logger.error(f"LLM call failed (retry {retry + 1}/{max_retries}), wait {wait_time}s: {str(e)}")
-                time.sleep(wait_time)
+                last_err = str(e)
+                logger.error("LLM call failed (retry %d/%d): %s",
+                              retry + 1, max_retries, e)
 
-        logger.error(f"LLM call failed after {max_retries} retries")
+            # 末轮不再 sleep
+            if retry < max_retries - 1:
+                time.sleep(2 ** retry)  # 1, 2 秒退避
+
+        logger.error("LLM call failed after %d retries: %s", max_retries, last_err)
         return None
 
     def get_status(self) -> Dict[str, Any]:
@@ -164,20 +163,27 @@ class LLMClient:
         }
 
 def load_llm_config(config_path: str = "config/config.yaml") -> Dict[str, Any]:
-    """从配置文件加载LLM配置，支持环境变量占位符"""
+    """从配置文件加载LLM配置，支持环境变量占位符
+
+    解析失败（文件存在但 yaml 损坏）时抛错，避免悄悄回退到默认 provider/model
+    导致排错困难。文件不存在则返回空 dict（让 LLMClient 走自身默认值）。
+    """
+    if not os.path.exists(config_path):
+        logger.info("Config %s 不存在，LLMClient 将使用内置默认值", config_path)
+        return {}
     try:
         with open(config_path, "r", encoding="utf-8") as f:
-            config = yaml.safe_load(f)
+            config = yaml.safe_load(f) or {}
+    except yaml.YAMLError as e:
+        logger.error("Config %s YAML 解析失败：%s", config_path, e)
+        raise
 
-        llm_config = config.get("llm", {})
-        # 解析环境变量占位符 ${ENV_VAR}
-        api_key = llm_config.get("api_key", "")
-        if isinstance(api_key, str) and api_key.startswith("${") and api_key.endswith("}"):
-            env_var = api_key[2:-1]
-            api_key = os.environ.get(env_var, "")
-            llm_config["api_key"] = api_key
+    llm_config = config.get("llm", {})
+    # 解析环境变量占位符 ${ENV_VAR}
+    api_key = llm_config.get("api_key", "")
+    if isinstance(api_key, str) and api_key.startswith("${") and api_key.endswith("}"):
+        env_var = api_key[2:-1]
+        api_key = os.environ.get(env_var, "")
+        llm_config["api_key"] = api_key
 
-        return llm_config
-    except Exception as e:
-        logger.warning(f"Failed to load LLM config from {config_path}: {str(e)}, use default config")
-        return {}
+    return llm_config
