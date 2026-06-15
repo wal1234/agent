@@ -454,7 +454,9 @@ pytest tests/
 | [CLAUDE.md](./CLAUDE.md) | Claude Code 工作指南（架构约束 / 优先级） |
 | [docs/智能体设计文档.md](./docs/智能体设计文档.md) | 数据画像驱动的完整设计（决策依据） |
 | [docs/数据画像速览.md](./docs/数据画像速览.md) | 1 页数据摘要 |
-| [deploy/DEPLOY-LINUX.md](./deploy/DEPLOY-LINUX.md) | **单机 Linux 云服务器部署指南**（含 systemd / Nginx / 备份） |
+| [README_DEPLOY.md](./README_DEPLOY.md) | **一键部署索引**（`deploy.sh` 用法 / Key 注入 / 故障排查） |
+| [docs/云服务器生产环境部署手册.md](./docs/云服务器生产环境部署手册.md) | 生产部署手册（HTTPS / 备份 / 安全加固 / 上线检查清单） |
+| [docs/云服务器开发测试环境部署手册.md](./docs/云服务器开发测试环境部署手册.md) | 测试服一键部署 |
 
 ---
 
@@ -462,4 +464,4 @@ pytest tests/
 
 **LLM 默认**：火山引擎方舟（glm-5.1）。
 
-**最后更新**：2026-06-12
+**最后更新**：2026-06-15（部署脚本与文档幂等化重写）

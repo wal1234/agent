@@ -1,220 +1,220 @@
 #!/bin/bash
-set -e
+# ============================================================
+# 生产缺陷神探 一键部署脚本
+# 适配：Ubuntu 20.04+ / Debian 10+ / CentOS 7+ / OpenCloudOS 9+
+#
+# 用法：
+#   sudo bash deploy.sh                    # 首次部署（不含 Key）
+#   sudo APP_PORT=8000 bash deploy.sh
+#
+# LLM Key 由独立环境文件 /etc/llm-app.env 提供（systemd EnvironmentFile=-）。
+# 首次运行如缺失，脚本会自动生成 600 权限的模板，请填入后重启服务：
+#   sudo vim /etc/llm-app.env
+#   sudo systemctl restart llm-app
+#
+# 可选环境变量：
+#   APP_PORT      应用端口（默认 8000）
+#   APP_HOME      项目根（默认脚本所在目录）
+#   SKIP_PULL=1   跳过 git pull（默认会拉最新代码）
+# ============================================================
+set -euo pipefail
 
-# 自动部署脚本 for LLM集成项目
-# 全系统适配：Ubuntu 20.04+/Debian 10+/CentOS 7+/OpenCloudOS 9+
+APP_HOME="${APP_HOME:-$(cd "$(dirname "$0")" && pwd)}"
+APP_PORT="${APP_PORT:-8000}"
+SERVICE_NAME="llm-app"
+SERVICE_FILE="/etc/systemd/system/${SERVICE_NAME}.service"
+ENV_FILE="/etc/llm-app.env"
+PIP_INDEX="${PIP_INDEX:-https://pypi.tuna.tsinghua.edu.cn/simple}"
 
-echo "=== 开始自动部署 ==="
+log()  { echo -e "\033[1;32m[+] $*\033[0m"; }
+warn() { echo -e "\033[1;33m[!] $*\033[0m"; }
+fail() { echo -e "\033[1;31m[✗] $*\033[0m"; exit 1; }
 
-# 检查是否是root用户
-if [ "$EUID" -ne 0 ]
-  then echo "错误: 请使用root用户执行此脚本"
-  exit 1
-fi
+# ---------- 0. 前置检查 ----------
+[ "$EUID" -eq 0 ] || fail "请用 root 执行：sudo bash deploy.sh"
+[ -f "$APP_HOME/main.py" ] || fail "APP_HOME=$APP_HOME 下找不到 main.py"
 
-# 检测系统版本
-if [ -f /etc/os-release ]; then
-    . /etc/os-release
-    OS=$ID
-    VERSION_ID=$VERSION_ID
+[ -f /etc/os-release ] || fail "无法识别操作系统"
+. /etc/os-release
+log "系统：$ID $VERSION_ID    项目：$APP_HOME    端口：$APP_PORT"
+
+# ---------- 1. 系统依赖 ----------
+log "安装系统依赖"
+case "$ID" in
+    ubuntu|debian)
+        apt-get update -y
+        apt-get install -y git python3 python3-pip python3-venv nginx curl
+        ;;
+    opencloudos|centos|rhel|tencentos)
+        if command -v dnf &>/dev/null; then
+            dnf install -y git python3 python3-pip nginx curl
+        else
+            yum install -y git python3 python3-pip nginx curl
+        fi
+        ;;
+    *) fail "不支持的发行版：$ID" ;;
+esac
+
+# ---------- 2. 拉取最新代码（避免再踩"跑旧代码"坑）----------
+if [ -d "$APP_HOME/.git" ] && [ "${SKIP_PULL:-0}" != "1" ]; then
+    log "git pull 同步最新代码"
+    git -C "$APP_HOME" fetch --all --prune
+    git -C "$APP_HOME" reset --hard "@{upstream}" || warn "git reset 失败，跳过"
 else
-    echo "错误: 无法识别操作系统"
-    exit 1
+    warn "跳过 git pull"
 fi
 
-echo "检测到系统: $OS $VERSION_ID"
+# ---------- 3. Python venv + 依赖 ----------
+log "选择 Python 解释器"
+PYTHON_BIN=$(command -v python3.12 || command -v python3.11 \
+          || command -v python3.10 || command -v python3.9  \
+          || command -v python3 || command -v python || true)
+[ -n "$PYTHON_BIN" ] || fail "未找到 Python"
+log "使用 $PYTHON_BIN ($($PYTHON_BIN --version))"
 
-# 安装系统依赖
-echo "=== 安装系统依赖 ==="
-if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
-    apt update -y
-    apt install -y git python3 python3-pip python3-venv nginx curl wget -y
-elif [ "$OS" = "opencloudos" ]; then
-    # OpenCloudOS 9+ 适配：使用dnf包管理器，适配默认Python版本
-    dnf install -y git python3 python3-pip nginx curl wget -y
-elif [ "$OS" = "centos" ] || [ "$OS" = "rhel" ]; then
-    if command -v dnf &> /dev/null; then
-        dnf install -y git python3 python3-pip nginx curl wget -y
-    else
-        yum install -y git python3 python3-pip nginx curl wget -y
-    fi
-else
-    echo "错误: 不支持的操作系统 $OS"
-    exit 1
-fi
-
-# 自动识别最高版本Python
-echo "=== 识别Python版本 ==="
-PYTHON_BIN=$(which python3.12 2>/dev/null || which python3.11 2>/dev/null || which python3.10 2>/dev/null || which python3.9 2>/dev/null || which python3 2>/dev/null || which python 2>/dev/null)
-if [ -z "$PYTHON_BIN" ]; then
-    echo "错误: Python安装失败"
-    exit 1
-fi
-PYTHON_VERSION=$($PYTHON_BIN --version | cut -d' ' -f2)
-echo "使用Python版本: $PYTHON_VERSION ($PYTHON_BIN)"
-
-# 配置Python虚拟环境
-echo "=== 配置Python虚拟环境 ==="
-cd /mnt/d/AI/zhinengtest
-if [ ! -d "venv" ]; then
-    $PYTHON_BIN -m venv venv
-fi
+cd "$APP_HOME"
+[ -d venv ] || $PYTHON_BIN -m venv venv
+# shellcheck disable=SC1091
 source venv/bin/activate
-pip install --upgrade pip setuptools wheel -i https://pypi.tuna.tsinghua.edu.cn/simple
+pip install --upgrade pip setuptools wheel -i "$PIP_INDEX" -q
+[ -f requirements.txt ] && pip install -r requirements.txt -i "$PIP_INDEX" -q || warn "无 requirements.txt"
+deactivate
 
-# 安装项目依赖
-echo "=== 安装项目依赖 ==="
-if [ -f "requirements.txt" ]; then
-    pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
-else
-    echo "警告: 未找到requirements.txt，跳过依赖安装"
-fi
-
-# 配置systemd服务
-echo "=== 配置应用服务 ==="
-cat > /etc/systemd/system/llm-app.service << 'SERVICE_EOF'
+# ---------- 4. systemd 主 unit ----------
+log "写入 systemd unit：$SERVICE_FILE"
+cat > "$SERVICE_FILE" <<SERVICE_EOF
 [Unit]
-Description=LLM Integration Application
-After=network.target nginx.service
+Description=Defect Hunter LLM Application
+After=network-online.target
+Wants=network-online.target
 
 [Service]
+Type=simple
 User=root
 Group=root
-WorkingDirectory=/mnt/d/AI/zhinengtest
-Environment="PATH=/mnt/d/AI/zhinengtest/venv/bin"
-ExecStart=/mnt/d/AI/zhinengtest/venv/bin/python main.py serve
-Restart=always
+WorkingDirectory=${APP_HOME}
+Environment="PATH=${APP_HOME}/venv/bin:/usr/local/bin:/usr/bin:/bin"
+Environment="DEFECT_HUNTER_HOME=${APP_HOME}"
+EnvironmentFile=-${ENV_FILE}
+ExecStart=${APP_HOME}/venv/bin/python main.py serve --host 0.0.0.0 --port ${APP_PORT}
+Restart=on-failure
 RestartSec=5
-StandardOutput=journal+console
-StandardError=journal+console
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
 SERVICE_EOF
 
-systemctl daemon-reload
-systemctl enable llm-app
-systemctl restart llm-app
+# ---------- 5. 环境文件：LLM Key 等敏感配置 ----------
+# 关键设计：脚本不写入 Key，只在缺失时生成空模板；用户独立维护 ENV_FILE，
+#          后续重新跑 deploy.sh 不会覆盖已填的 Key。
+if [ ! -f "$ENV_FILE" ]; then
+    log "生成环境文件模板 $ENV_FILE（请填入 Key 后重启）"
+    cat > "$ENV_FILE" <<'ENV_EOF'
+# LLM API Key（三选一即可；填好后 systemctl restart llm-app）
+# ARK_API_KEY=ak-xxxxxxxx
+# OPENAI_API_KEY=sk-xxxxxxxx
+# ANTHROPIC_API_KEY=sk-ant-xxxxxxxx
+ENV_EOF
+    chmod 600 "$ENV_FILE"
+    NEED_KEY_HINT=1
+else
+    log "保留现有环境文件 $ENV_FILE（不覆盖）"
+    chmod 600 "$ENV_FILE" 2>/dev/null || true
+fi
 
-# 适配Nginx配置目录
-echo "=== 配置Nginx反向代理 ==="
-if [ -d /etc/nginx/conf.d ]; then
-    # CentOS/OpenCloudOS 风格：使用conf.d目录
-    cat > /etc/nginx/conf.d/llm-app.conf << 'NGINX_EOF'
+# 清理旧版残留：早期版本写到 override.conf，迁移到 ENV_FILE 后不再使用
+LEGACY_OVERRIDE="/etc/systemd/system/${SERVICE_NAME}.service.d/override.conf"
+if [ -f "$LEGACY_OVERRIDE" ]; then
+    warn "检测到旧版 $LEGACY_OVERRIDE，已迁移到 $ENV_FILE 模式，建议删除：sudo rm $LEGACY_OVERRIDE"
+fi
+
+systemctl daemon-reload
+systemctl enable "$SERVICE_NAME" >/dev/null 2>&1 || true
+systemctl restart "$SERVICE_NAME"
+
+# ---------- 6. Nginx 反向代理 ----------
+log "配置 Nginx 反代到 127.0.0.1:${APP_PORT}"
+NGINX_CONF_BODY=$(cat <<NGINX_EOF
 server {
     listen 80;
     server_name _;
+    client_max_body_size 50M;
 
     location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_pass http://127.0.0.1:${APP_PORT};
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
         proxy_read_timeout 300;
     }
 
     location /static/ {
-        alias /mnt/d/AI/zhinengtest/static/;
+        alias ${APP_HOME}/static/;
         expires 30d;
     }
 }
 NGINX_EOF
-    # 删除默认配置避免冲突
+)
+
+if [ -d /etc/nginx/conf.d ]; then
+    echo "$NGINX_CONF_BODY" > /etc/nginx/conf.d/llm-app.conf
     rm -f /etc/nginx/conf.d/default.conf
 else
-    # Ubuntu/Debian 风格：使用sites-available目录
     mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
-    cat > /etc/nginx/sites-available/llm-app << 'NGINX_EOF'
-server {
-    listen 80;
-    server_name _;
-
-    location / {
-        proxy_pass http://127.0.0.1:8000;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-        proxy_read_timeout 300;
-    }
-
-    location /static/ {
-        alias /mnt/d/AI/zhinengtest/static/;
-        expires 30d;
-    }
-}
-NGINX_EOF
-    if ! grep -q "sites-enabled" /etc/nginx/nginx.conf; then
-        sed -i '/http {/a \    include /etc/nginx/sites-enabled/*.conf;' /etc/nginx/nginx.conf
-    fi
+    echo "$NGINX_CONF_BODY" > /etc/nginx/sites-available/llm-app
+    ln -sf /etc/nginx/sites-available/llm-app /etc/nginx/sites-enabled/llm-app
     rm -f /etc/nginx/sites-enabled/default
-    ln -sf /etc/nginx/sites-available/llm-app /etc/nginx/sites-enabled/
+    grep -q "sites-enabled" /etc/nginx/nginx.conf || \
+        sed -i '/http {/a \    include /etc/nginx/sites-enabled/*;' /etc/nginx/nginx.conf
 fi
 
-# 验证Nginx配置
-nginx -t
-if [ $? -eq 0 ]; then
-    systemctl restart nginx
-    echo "Nginx配置成功，已重启"
-else
-    echo "错误: Nginx配置无效，请检查"
-    exit 1
-fi
+nginx -t || fail "Nginx 配置校验失败"
+systemctl restart nginx
 
-# 兼容多种防火墙配置（防火墙配置失败不应阻断部署，故关闭 set -e 子段）
-echo "=== 配置防火墙规则 ==="
+# ---------- 7. 防火墙 ----------
+log "放行 80/443"
 set +e
-if command -v ufw &> /dev/null && ufw status &> /dev/null; then
-    ufw allow 80/tcp
-    ufw allow 443/tcp
-    ufw reload
-    echo "已配置ufw防火墙放行80/443端口"
-elif command -v firewall-cmd &> /dev/null && systemctl is-active --quiet firewalld; then
-    firewall-cmd --permanent --add-service=http --add-service=https
+if command -v ufw &>/dev/null && ufw status &>/dev/null; then
+    ufw allow 80/tcp; ufw allow 443/tcp; ufw reload
+elif command -v firewall-cmd &>/dev/null && systemctl is-active --quiet firewalld; then
     firewall-cmd --permanent --add-port=80/tcp --add-port=443/tcp
     firewall-cmd --reload
-    echo "已配置firewalld防火墙放行80/443端口"
-elif command -v iptables &> /dev/null; then
-    iptables -C INPUT -p tcp --dport 80 -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport 80 -j ACCEPT
+elif command -v iptables &>/dev/null; then
+    iptables -C INPUT -p tcp --dport 80  -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport 80  -j ACCEPT
     iptables -C INPUT -p tcp --dport 443 -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport 443 -j ACCEPT
-    # 持久化（不同发行版工具不同，能存就存，存不了就提示）
-    if command -v netfilter-persistent &> /dev/null; then
-        netfilter-persistent save && echo "iptables 规则已通过 netfilter-persistent 持久化"
-    elif command -v service &> /dev/null && service iptables save &> /dev/null; then
-        echo "iptables 规则已通过 service iptables save 持久化"
-    else
-        echo "提示：iptables 规则已生效但未持久化，重启后失效。请安装 iptables-persistent 或自行保存规则"
-    fi
-    echo "已配置iptables防火墙放行80/443端口"
-else
-    echo "未检测到可用防火墙，跳过防火墙配置"
 fi
 set -e
-echo "提示：如果你使用腾讯云/阿里云等云服务器，请在云控制台安全组放行80/443端口"
 
-# 检查服务状态
-echo "=== 检查服务状态 ==="
-sleep 3
-if systemctl is-active --quiet llm-app; then
-    echo "✅ 应用服务运行正常"
+# ---------- 8. 健康探测 ----------
+log "等待应用就绪"
+for i in $(seq 1 30); do
+    if curl -fsS "http://127.0.0.1:${APP_PORT}/health" >/dev/null 2>&1 \
+        || curl -fsS "http://127.0.0.1:${APP_PORT}/" >/dev/null 2>&1; then
+        OK=1; break
+    fi
+    sleep 1
+done
+
+echo
+if [ "${OK:-0}" = "1" ] && systemctl is-active --quiet "$SERVICE_NAME"; then
+    log "==================== 部署成功 ===================="
+    echo "  访问：http://<服务器公网IP>"
+    echo "  本机：curl http://127.0.0.1:${APP_PORT}/"
+    echo "  日志：journalctl -u $SERVICE_NAME -f"
+    echo "  重启：systemctl restart $SERVICE_NAME"
+    echo "  改 Key：编辑 $ENV_FILE 后 systemctl restart $SERVICE_NAME"
+    if [ "${NEED_KEY_HINT:-0}" = "1" ]; then
+        echo
+        warn "首次部署：$ENV_FILE 是空模板，请填入 *_API_KEY 后重启服务："
+        echo "    sudo vim $ENV_FILE"
+        echo "    sudo systemctl restart $SERVICE_NAME"
+    fi
 else
-    echo "❌ 应用服务启动失败，请执行 journalctl -u llm-app -f 查看日志"
-    exit 1
+    if [ "${NEED_KEY_HINT:-0}" = "1" ]; then
+        warn "应用未就绪——大概率是 $ENV_FILE 还没填 LLM Key，请填入后 systemctl restart $SERVICE_NAME"
+    fi
+    fail "应用未就绪，查看日志：journalctl -u $SERVICE_NAME -n 50 --no-pager"
 fi
-
-if systemctl is-active --quiet nginx; then
-    echo "✅ Nginx服务运行正常"
-else
-    echo "❌ Nginx服务启动失败，请执行 journalctl -u nginx -f 查看日志"
-    exit 1
-fi
-
-echo ""
-echo "=== 部署完成 ==="
-echo "应用已成功部署，访问地址：http://你的服务器公网IP"
-echo "常用命令："
-echo "  查看应用日志：journalctl -u llm-app -f"
-echo "  重启应用：systemctl restart llm-app"
-echo "  停止应用：systemctl stop llm-app"
-echo "  查看Nginx日志：tail -f /var/log/nginx/access.log /var/log/nginx/error.log"
