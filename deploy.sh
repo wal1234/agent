@@ -82,7 +82,7 @@ User=root
 Group=root
 WorkingDirectory=/mnt/d/AI/zhinengtest
 Environment="PATH=/mnt/d/AI/zhinengtest/venv/bin"
-ExecStart=/mnt/d/AI/zhinengtest/venv/bin/python main.py
+ExecStart=/mnt/d/AI/zhinengtest/venv/bin/python main.py serve
 Restart=always
 RestartSec=5
 StandardOutput=journal+console
@@ -162,25 +162,35 @@ else
     exit 1
 fi
 
-# 兼容多种防火墙配置
+# 兼容多种防火墙配置（防火墙配置失败不应阻断部署，故关闭 set -e 子段）
 echo "=== 配置防火墙规则 ==="
-if command -v ufw &> /dev/null; then
+set +e
+if command -v ufw &> /dev/null && ufw status &> /dev/null; then
     ufw allow 80/tcp
     ufw allow 443/tcp
     ufw reload
     echo "已配置ufw防火墙放行80/443端口"
-elif command -v firewall-cmd &> /dev/null; then
-    firewall-cmd --permanent --add-service=http --add-service=https 2>/dev/null
-    firewall-cmd --permanent --add-port=80/tcp --add-port=443/tcp 2>/dev/null
+elif command -v firewall-cmd &> /dev/null && systemctl is-active --quiet firewalld; then
+    firewall-cmd --permanent --add-service=http --add-service=https
+    firewall-cmd --permanent --add-port=80/tcp --add-port=443/tcp
     firewall-cmd --reload
     echo "已配置firewalld防火墙放行80/443端口"
 elif command -v iptables &> /dev/null; then
-    iptables -I INPUT -p tcp --dport 80 -j ACCEPT
-    iptables -I INPUT -p tcp --dport 443 -j ACCEPT
+    iptables -C INPUT -p tcp --dport 80 -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport 80 -j ACCEPT
+    iptables -C INPUT -p tcp --dport 443 -j ACCEPT 2>/dev/null || iptables -I INPUT -p tcp --dport 443 -j ACCEPT
+    # 持久化（不同发行版工具不同，能存就存，存不了就提示）
+    if command -v netfilter-persistent &> /dev/null; then
+        netfilter-persistent save && echo "iptables 规则已通过 netfilter-persistent 持久化"
+    elif command -v service &> /dev/null && service iptables save &> /dev/null; then
+        echo "iptables 规则已通过 service iptables save 持久化"
+    else
+        echo "提示：iptables 规则已生效但未持久化，重启后失效。请安装 iptables-persistent 或自行保存规则"
+    fi
     echo "已配置iptables防火墙放行80/443端口"
 else
-    echo "未检测到系统防火墙，跳过防火墙配置"
+    echo "未检测到可用防火墙，跳过防火墙配置"
 fi
+set -e
 echo "提示：如果你使用腾讯云/阿里云等云服务器，请在云控制台安全组放行80/443端口"
 
 # 检查服务状态
