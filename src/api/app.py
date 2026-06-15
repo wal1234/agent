@@ -10,9 +10,12 @@ from fastapi import Depends, FastAPI, HTTPException, status
 from fastapi.security import APIKeyHeader
 
 from ..agent import DefectHunterAgent
+from ..router import IntentDispatcher
 from .converters import taizhang_to_defects
 from .schemas import (
     AnalyzeRequest,
+    AskRequest,
+    AskResponse,
     FullAnalysisResponse,
     GovernanceRequest,
     HealthResponse,
@@ -67,9 +70,13 @@ def create_app(agent: Optional[DefectHunterAgent] = None) -> FastAPI:
 
     # agent 实例随 app 生命周期管理
     app.state.agent = agent or DefectHunterAgent()
+    app.state.dispatcher = IntentDispatcher.build(agent=app.state.agent)
 
     def _agent() -> DefectHunterAgent:
         return app.state.agent
+
+    def _dispatcher() -> IntentDispatcher:
+        return app.state.dispatcher
 
     # ------------------------------------------------------------
     # 基础
@@ -229,6 +236,33 @@ def create_app(agent: Optional[DefectHunterAgent] = None) -> FastAPI:
             },
             issues=quality_result.get("issues", []),
         )
+
+    # ------------------------------------------------------------
+    # 🌟 统一收口入口：自然语言一句话调度
+    # ------------------------------------------------------------
+    @app.post("/api/v1/ask", response_model=AskResponse,
+                tags=["统一入口"], dependencies=[Depends(get_api_key)])
+    async def ask(req: AskRequest):
+        """统一智能问答入口
+
+        路由器解析意图 → 校验 needs → 反射调用 7 大能力中的某一个。
+        典型用法：
+        ```
+        {
+          "question": "BUG-007 是谁的锅",
+          "taizhang": {"defects": [...]}
+        }
+        ```
+        响应 status 区分四种结局：decided / candidates / missing / no_match
+        """
+        defects = taizhang_to_defects(req.taizhang) if req.taizhang else []
+        result = _dispatcher().dispatch(
+            question=req.question,
+            defects=defects,
+            period=req.period or "",
+            raw_log=req.raw_log or "",
+        )
+        return AskResponse(**result.to_dict())
 
     return app
 

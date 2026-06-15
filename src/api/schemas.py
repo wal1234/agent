@@ -176,3 +176,47 @@ class KBCrossCheckItem(BaseModel):
 class KBCrossCheckResponse(BaseModel):
     summary: KBCrossCheckSummary
     items: List[KBCrossCheckItem]
+
+
+# ============================================================
+# 统一收口入口 /api/v1/ask
+# ============================================================
+class AskRequest(BaseModel):
+    """统一智能问答入口
+
+    一句话调度：路由器先解析意图，再反射调用对应分析器。
+    `taizhang` 可选——若问题需要 defects 上下文（如 quality/cluster/trend），
+    必须传；问知识库画像 / 历史模式时不需要。
+    """
+    question: str = Field(..., description="自然语言问题，如 'BUG-007 是谁的锅'")
+    taizhang: Optional[TaiZhangIn] = Field(None, description="台账数据（可选）")
+    period: Optional[str] = Field("", description="趋势分析周期，路由到 trend 时使用")
+    raw_log: Optional[str] = Field("", description="错误日志，路由到 rca 时使用")
+
+
+class IntentScoreOut(BaseModel):
+    intent: str
+    name: str
+    score: float
+    strong_hits: List[str] = []
+    weak_hits: List[str] = []
+
+
+class AskResponse(BaseModel):
+    """统一应答
+
+    status:
+      - decided    路由唯一命中，report_md 即结果
+      - candidates 阈值或 margin 不达，需要用户在 top 中二选一
+      - missing    意图正确但缺少前置上下文（如未传 taizhang）
+      - no_match   完全无法识别
+    """
+    status: str = Field(..., description="decided / candidates / missing / no_match")
+    intent: Optional[str] = None
+    intent_name: Optional[str] = None
+    handler: Optional[str] = None
+    score: Optional[float] = None
+    report_md: Optional[str] = None
+    top: List[IntentScoreOut] = []
+    reason: Optional[str] = None
+    hint: Optional[str] = None

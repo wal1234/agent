@@ -323,5 +323,56 @@ def dedup(ctx, json_file, defect_id, top_k, add_to_kb, output):
         click.echo(f"✅ 已将 {target.id} 加入知识库")
 
 
+# ============================================================
+# 🌟 统一收口入口：自然语言一句话调度
+# ============================================================
+@cli.command()
+@click.argument("question")
+@click.option("--file", "json_file", default="", help="台账 JSON（命中需要 defects 的意图时必传）")
+@click.option("--period", default="", help="趋势分析周期，如 '2025年'")
+@click.option("--raw-log", default="", help="错误日志，路由到 rca 时使用")
+@click.option("--output", default="", help="报告输出路径")
+@click.pass_context
+def ask(ctx, question, json_file, period, raw_log, output):
+    """自然语言一句话调度（统一入口）
+
+    \b
+    示例：
+      python main.py ask "做一份数据质量分析" --file data/knowledge_base/defects.jsonl
+      python main.py ask "BUG-007 是谁的锅"     --file data/knowledge_base/defects.jsonl
+      python main.py ask "知识库画像"
+    """
+    from src.router import IntentDispatcher
+
+    defects = load_defects(json_file) if json_file else []
+    dispatcher = IntentDispatcher.build(agent=ctx.obj["agent"])
+    result = dispatcher.dispatch(
+        question=question,
+        defects=defects,
+        period=period,
+        raw_log=raw_log,
+    )
+
+    if result.status == "decided":
+        click.echo(f"✅ 命中意图: [{result.intent}] {result.intent_name} "
+                   f"(score={result.score})")
+        click.echo("─" * 60)
+        click.echo(result.report_md)
+        _output(result.report_md or "", output or None)
+    elif result.status == "candidates":
+        click.echo(f"⚠️  存在歧义: {result.reason}")
+        click.echo("候选意图（请重新提问，明确其一）：")
+        for s in result.top:
+            click.echo(f"  - [{s['intent']}] {s['name']}  score={s['score']}")
+    elif result.status == "missing":
+        click.echo(f"❌ 缺少前置上下文（intent={result.intent}）")
+        click.echo(f"   {result.hint}")
+        sys.exit(1)
+    else:
+        click.echo(f"❌ 未识别意图: {result.reason}")
+        click.echo(f"   {result.hint or ''}")
+        sys.exit(1)
+
+
 if __name__ == "__main__":
     cli(obj={})

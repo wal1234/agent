@@ -1,0 +1,172 @@
+# 意图矩阵（Intent Matrix）
+#
+# 路由器（src/router/intent_router.py）按 keywords 子串匹配 + 加权打分，
+# 选择得分最高且达到阈值的 intent，调用 handler 对应的 Agent 方法。
+#
+# 字段说明：
+#   id        匹配标识（路由结果回显用）
+#   name      展示名（CLI/API 输出用）
+#   handler   对应 DefectHunterAgent 的方法名（反射调用）
+#   needs     前置上下文要求：
+#               defects        必须有缺陷列表
+#               defect         必须有 defect_id（落到 defects 里）
+#               defect_or_log  defect 或 raw_log 至少其一（rca 专用）
+#               []             无要求
+#   keywords:
+#     strong  强关键词（每命中一次 +strong_weight）
+#     weak    弱关键词（每命中一次 +weak_weight）
+#   examples  仅文档化，不参与匹配
+#
+# 增加意图：往下复制一段，handler 必须对应 src/agent.py 中已存在的方法。
+
+intents:
+
+  - id: quality
+    name: 数据质量分析
+    handler: quality
+    needs: [defects]
+    keywords:
+      strong: ["数据质量", "字段缺失", "字段污染", "完整性", "空白率", "数据治理", "字段校验"]
+      weak:   ["质量", "缺失", "污染", "空白", "干净"]
+    examples:
+      - 这份台账数据干净吗
+      - 评估数据完整性
+      - 看下字段缺失情况
+
+  - id: cluster
+    name: 缺陷聚类（共性识别）
+    handler: cluster
+    needs: [defects]
+    keywords:
+      strong: ["聚类", "集群", "共性", "业务模式", "重复模式", "同类问题", "模式归纳"]
+      weak:   ["类似", "归纳", "共同", "相似", "扎堆"]
+    examples:
+      - 这批缺陷有什么共性
+      - 把同类问题归归类
+      - 找出业务模式
+
+  - id: trend
+    name: 汇总与趋势分析
+    handler: trend
+    needs: [defects]
+    keywords:
+      strong: ["趋势", "帕累托", "月度分布", "周期", "风险研判", "占比", "排行"]
+      weak:   ["走势", "月份", "周", "排名", "分布", "汇总"]
+    examples:
+      - 看下本季度的趋势
+      - 帕累托分析
+      - 哪个模块缺陷最多
+
+  - id: rca
+    name: 根因分析
+    handler: rca
+    needs: [defect_or_log]
+    keywords:
+      strong: ["根因", "根本原因", "故障原因", "5why", "报错原因", "异常溯源"]
+      weak:   ["原因", "异常", "报错", "日志", "堆栈", "为什么"]
+    examples:
+      - 这条 BUG 的根因是什么
+      - 看下这段错误日志的根因
+      - 为什么会报这个错
+
+  - id: governance
+    name: 专项治理
+    handler: governance
+    needs: [defects]
+    keywords:
+      strong: ["专项治理", "治理方案", "整改方案", "治理动作", "规范制定", "治理路径"]
+      weak:   ["治理", "整改", "推动", "落地", "改善"]
+    examples:
+      - 给出专项治理方案
+      - 这一类问题怎么整改
+      - 制定规范
+
+  - id: responsibility
+    name: 单条责任界定
+    handler: responsibility
+    needs: [defect]
+    keywords:
+      strong: ["责任界定", "责任划分", "责任人", "谁的锅", "归属判定", "定责"]
+      weak:   ["责任", "归属", "谁负责"]
+    examples:
+      - BUG-007 是谁的锅
+      - 这条缺陷责任怎么定
+      - 帮我定责
+
+  - id: responsibility_batch
+    name: 团队责任画像
+    handler: responsibility_batch
+    needs: [defects]
+    keywords:
+      strong: ["团队画像", "批量责任", "责任分布", "团队责任画像", "整体责任"]
+      weak:   ["画像", "团队"]
+    examples:
+      - 出一份团队责任画像
+      - 整体责任分布如何
+
+  - id: dedup
+    name: 缺陷查重
+    handler: dedup
+    needs: [defect]
+    keywords:
+      strong: ["查重", "是否重复", "重复缺陷", "历史相似", "已有缺陷", "重复提单"]
+      weak:   ["重复", "相似", "已经"]
+    examples:
+      - 这个缺陷是不是重复了
+      - 找一下历史相似的
+      - 查重
+
+  - id: kb_profile
+    name: 知识库画像
+    handler: kb_profile
+    needs: []
+    keywords:
+      strong: ["知识库画像", "知识库概览", "知识库统计", "知识库情况"]
+      weak:   ["知识库", "概览"]
+    examples:
+      - 看下知识库整体情况
+      - 知识库画像
+
+  - id: kb_cross_check
+    name: 知识库交叉查重
+    handler: kb_cross_check_report
+    needs: [defects]
+    keywords:
+      strong: ["交叉查重", "知识库比对", "历史命中", "批量查重", "比对历史"]
+      weak:   ["比对", "交叉"]
+    examples:
+      - 这批缺陷跟历史比对一下
+      - 批量查重
+
+  - id: kb_historical_patterns
+    name: 历史模式分析
+    handler: kb_historical_patterns
+    needs: []
+    keywords:
+      strong: ["历史模式", "历史规律", "历史问题分布", "历史模式分析"]
+      weak:   ["历史"]
+    examples:
+      - 历史上有哪些反复出现的问题
+      - 历史模式
+
+  - id: full_analyze
+    name: 一键全套分析
+    handler: analyze
+    needs: [defects]
+    keywords:
+      strong: ["全套", "一键分析", "全面分析", "完整报告", "总体分析", "全套报告"]
+      weak:   ["全部", "整体", "一起", "综合"]
+    examples:
+      - 出一份完整报告
+      - 一键全套
+      - 全面分析
+
+# ============================================================
+# 评分参数
+# ============================================================
+scoring:
+  strong_weight: 3.0     # 每命中一个强关键词的得分
+  weak_weight:   1.0     # 每命中一个弱关键词的得分
+  hit_threshold: 3.0     # 最高分 < 阈值 → 不直接路由，返回 Top-K 候选
+  margin:        1.0     # 最高分 - 次高分 < margin → 同样走候选模式（防歧义）
+  top_k:         3       # 候选模式返回多少个
