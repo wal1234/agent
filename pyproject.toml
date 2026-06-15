@@ -1,0 +1,32 @@
+[project]
+name = "defect-hunter"
+version = "1.0.0"
+requires-python = ">=3.10"
+authors = [
+  { name="DefectHunter Team", email="dev@example.com" }
+]
+description = "智能缺陷分析平台"
+
+[tool.flake8]
+max-line-length = 120
+extend-ignore = ["E203", "W503"]
+exclude = [".git", "__pycache__", "tests", "data", "config", "deploy"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-v --strict-markers"
+
+[tool.coverage.run]
+source = ["src"]
+omit = ["*/tests/*", "*/__init__.py"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 80
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if __name__ == .__main__.:",
+]

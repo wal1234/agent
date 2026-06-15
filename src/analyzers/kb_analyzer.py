@@ -1,3 +1,4 @@
+from collections import Counter
 """知识库批量分析器（P2）
 
 V1（DedupAnalyzer）：单条新缺陷 vs 历史库
@@ -7,10 +8,7 @@ V2（KBAnalyzer）：知识库画像 + 批量入库 + 批量交叉查重 + 历�
 """
 
 import json
-from collections import Counter, defaultdict
 from pathlib import Path
-from typing import List, Dict, Any, Tuple, Optional
-
 from ..models import Defect
 from ..utils import LLMClient, Sanitizer, MarkdownFormatter
 from .cluster_analyzer import detect_patterns, PATTERN_DICT
@@ -192,7 +190,6 @@ class KBAnalyzer:
 
         items = []
         new_count, similar_count, regression_count = 0, 0, 0
-        kb_id_set = {d.id for d in kb}
 
         for d in new_defects:
             if not d.is_valid:

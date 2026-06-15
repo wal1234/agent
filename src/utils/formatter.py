@@ -3,7 +3,7 @@
 为各分析器提供统一的 Markdown 输出能力：标题、表格、代码块、徽章等。
 """
 
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 
 
 class MarkdownFormatter:

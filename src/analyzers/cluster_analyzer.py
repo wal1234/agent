@@ -1,3 +1,7 @@
+import logging
+from src.models.defect import Defect
+from src.prompts.templates import PromptTemplates
+from typing import List, Dict, Any, Optional
 """相似缺陷归纳分析器（P0 增强版）
 
 核心增强：
@@ -8,14 +12,9 @@
 设计原则：本地模式命中 + LLM 解读相结合，前者保证确定性。
 """
 
-import re
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field
-from typing import List, Dict, Any, Optional
 
-from ..models import Defect, Priority
 from ..utils import LLMClient, Sanitizer, MarkdownFormatter
-from ..prompts import PromptTemplates
 
 
 # ============================================================
@@ -369,5 +368,5 @@ class ClusterAnalyzer:
 
         try:
             return self.llm.complete(PromptTemplates.SYSTEM_BASE, prompt)
-        except Exception as e:
+        except Exception:
             return None

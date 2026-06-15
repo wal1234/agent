@@ -1,26 +1,21 @@
-"""数据质量分析器（P0 核心）
+from typing import List, Optional, Any, Dict
+from dataclasses import dataclass, asdict
+from src.models.defect import (
+    Defect, Priority, DefectType,
+    KNOWN_MODULES, KNOWN_DISCOVERY_CHANNELS, KNOWN_FIX_STATUSES,
+    KNOWN_ISSUE_OWNERS,
+)
+import datetime
+import re
 
-输入：缺陷列表
-输出：Markdown 报告 + 结构化 quality_issues.json
-
-设计原则：
+"""
+质量分析器：检测缺陷数据的质量问题
 - 全部基于规则，零 LLM 依赖（确定性 > 创造性）
 - 检测规则全部来自真实台账已发现的污染案例
 - 同时输出可执行的"补全建议清单"
 """
 
-import re
 from collections import Counter
-from dataclasses import dataclass, field, asdict
-from typing import List, Dict, Any, Optional, Callable
-
-from ..models import (
-    Defect, Priority, DefectType,
-    KNOWN_MODULES, KNOWN_DISCOVERY_CHANNELS,
-    KNOWN_FIX_STATUSES, KNOWN_ISSUE_OWNERS,
-)
-from ..utils import MarkdownFormatter
-
 
 # ============================================================
 # 数据质量问题模型
@@ -128,7 +123,7 @@ def _check_placeholders(defect: Defect) -> List[QualityIssue]:
                 severity="moderate",
                 current_value=str(value),
                 detail=f"字段值为占位符 '{value}'，无业务含义",
-                suggestion=f"应置 null 或填写具体值",
+                suggestion="应置 null 或填写具体值",
             ))
     return issues
 
@@ -151,8 +146,8 @@ def _check_unknown_dict_values(defect: Defect) -> List[QualityIssue]:
                 issue_type="inconsistent",
                 severity="minor",
                 current_value=str(value),
-                detail=f"使用了字典外的值",
-                suggestion=f"建议规范为字典内标准值，或将该值正式纳入字典",
+                detail="使用了字典外的值",
+                suggestion="建议规范为字典内标准值，或将该值正式纳入字典",
             ))
     return issues
 

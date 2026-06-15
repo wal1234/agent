@@ -1,3 +1,8 @@
+from src.models.defect import Defect
+from typing import List
+from src.utils.formatter import MarkdownFormatter
+from src.utils.sanitizer import Sanitizer
+from src.utils.llm_client import LLMClient
 """缺陷汇总与趋势分析器（P0 增强版）
 
 新增功能（基于真实台账特征）：
@@ -9,11 +14,8 @@
 """
 
 from collections import Counter, defaultdict
-from datetime import datetime
 from typing import List, Dict, Any, Tuple, Optional
 
-from ..models import Defect, Priority
-from ..utils import LLMClient, Sanitizer, MarkdownFormatter
 from ..prompts import PromptTemplates
 
 

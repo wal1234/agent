@@ -1,3 +1,4 @@
+from typing import Optional
 """生产缺陷神探 CLI 入口（V1 - P0 三件套）
 
 用法示例：
@@ -17,14 +18,11 @@
 import json
 import sys
 from pathlib import Path
-from typing import List, Optional
 
 import click
 
 from src.agent import DefectHunterAgent
 from src.loaders import load_taizhang_json, load_defects
-from src.models import Defect
-
 
 def _output(content: str, output: Optional[str]):
     if output:

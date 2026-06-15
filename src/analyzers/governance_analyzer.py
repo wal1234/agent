@@ -1,3 +1,5 @@
+from src.utils.sanitizer import detect_patterns
+from collections import Counter
 """专项治理报告生成器（P1）
 
 针对 ClusterAnalyzer 识别的高价值业务模式集群，生成可落地的"专项治理报告"。
@@ -14,13 +16,10 @@
 使用 LLM 做深度治理建议；无 LLM 时输出基于内置治理模板的本地报告。
 """
 
-from collections import Counter, defaultdict
 from typing import List, Dict, Any, Optional
 
 from ..models import Defect
 from ..utils import LLMClient, Sanitizer, MarkdownFormatter
-from ..prompts import PromptTemplates
-from .cluster_analyzer import PATTERN_DICT, detect_patterns
 
 
 # ============================================================
@@ -253,7 +252,6 @@ class GovernanceAnalyzer:
     def _render_one_governance(self, pattern_id: str,
                                 hits: List[Defect]) -> str:
         tpl = GOVERNANCE_TEMPLATES[pattern_id]
-        pattern_meta = next(p for p in PATTERN_DICT if p["id"] == pattern_id)
 
         md = MarkdownFormatter()
         md.title(tpl["title"], 2)

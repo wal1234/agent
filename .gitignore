@@ -1,8 +1,40 @@
-.DS_Store
-*.pyc
+# Python
 __pycache__/
-.env
-*.egg-info/
+*.pyc
+*.pyo
+*.pyd
+.Python
+env/
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+.pytest_cache/
+
+# Build
 dist/
 build/
-output/
+*.egg-info/
+*.egg
+
+# Logs
+*.log
+logs/
+
+# Local config
+.env
+config/local.yaml
+data/*.json
+data/*.csv
+data/*.xlsx

@@ -1,3 +1,4 @@
+import logging
 """台账 JSON 加载器
 
 支持加载真实台账 JSON 格式（结构形如）：
@@ -47,7 +48,7 @@ def load_taizhang_json(path: Union[str, Path]) -> Tuple[List[Defect], Dict[str, 
             defects.append(Defect.from_dict(row))
         except Exception as e:
             # 不丢条目，仅打印警告（实际生产可接入 logger）
-            print(f"⚠️  第 {idx} 条加载失败: {e}")
+            logging.warning(f"⚠️  第 {idx} 条加载失败: {e}")
     return defects, metadata
 
 

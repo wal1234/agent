@@ -124,7 +124,6 @@ class GraphRunner:
         executed: Set[str] = set()
         # 拓扑遍历
         # 起始节点：由 START 直接连出
-        starts = self.graph._edges.get(StateGraph.START, set())
 
         # 简单做法：按"前驱全部完成"的可执行集滚动
         pending = set(self.graph._nodes.keys())
