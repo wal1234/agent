@@ -29,24 +29,17 @@ echo "=== 安装系统依赖 ==="
 if [ "$OS" = "ubuntu" ] || [ "$OS" = "debian" ]; then
     apt update -y
     apt install -y git python3.9 python3-pip python3.9-venv nginx curl wget
-elif [ "$OS" = "centos" ] || [ "$OS" = "rhel" ]; then
-    yum install -y epel-release
-    yum install -y git python3.9 python3.9-pip nginx curl wget
 elif [ "$OS" = "opencloudos" ]; then
     # 适配OpenCloudOS 9+，启用CRB仓库
     dnf config-manager --set-enabled crb -y 2>/dev/null || true
     dnf install -y git python3 python3-pip nginx curl wget -y
+elif [ "$OS" = "centos" ] || [ "$OS" = "rhel" ]; then
+    yum install -y epel-release
+    yum install -y git python3.9 python3.9-pip nginx curl wget
 else
     echo "错误: 不支持的操作系统 $OS"
     exit 1
 fi
-
-# 验证Python安装
-echo "=== 验证Python安装 ==="
-PYTHON_BIN=$(which python3.9 || which python3 || which python)
-if [ -z "$PYTHON_BIN" ]; then
-    echo "错误: Python安装失败"
-    exit 1
 fi
 PYTHON_VERSION=$($PYTHON_BIN --version | cut -d' ' -f2)
 echo "Python版本: $PYTHON_VERSION"
