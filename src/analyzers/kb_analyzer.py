@@ -7,6 +7,7 @@ V2（KBAnalyzer）：知识库画像 + 批量入库 + 批量交叉查重 + 历�
 知识库格式：JSONL，每行一条 Defect.to_dict()
 """
 
+from typing import List, Dict, Any, Optional
 import json
 from pathlib import Path
 from ..models import Defect

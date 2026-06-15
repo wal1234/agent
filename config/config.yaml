@@ -12,7 +12,7 @@ llm:
   provider: "volcengine"          # volcengine / ark / openai / anthropic
   model: "glm-5.1"                # 模型名 或 endpoint ID（如 ep-xxxxxx）
   api_key: "${ARK_API_KEY}"       # 从环境变量读取
-  base_url: ""                    # 留空用 https://ark.cn-beijing.volces.com/api/v3
+  base_url: "https://ark.cn-beijing.volces.com/api/coding/v3"                    # 留空用 https://ark.cn-beijing.volces.com/api/v3
   max_tokens: 4096
   temperature: 0.2                # 分析类任务建议低温度
 

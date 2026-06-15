@@ -1,4 +1,4 @@
-from src.utils.sanitizer import detect_patterns
+from src.analyzers.cluster_analyzer import detect_patterns
 from collections import Counter
 """专项治理报告生成器（P1）
 
