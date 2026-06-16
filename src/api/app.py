@@ -243,24 +243,23 @@ def create_app(agent: Optional[DefectHunterAgent] = None) -> FastAPI:
     @app.post("/api/v1/ask", response_model=AskResponse,
                 tags=["统一入口"], dependencies=[Depends(get_api_key)])
     async def ask(req: AskRequest):
-        """统一智能问答入口
+        """统一智能问答入口（V3）
 
-        路由器解析意图 → 校验 needs → 反射调用 7 大能力中的某一个。
-        典型用法：
-        ```
-        {
-          "question": "BUG-007 是谁的锅",
-          "taizhang": {"defects": [...]}
-        }
-        ```
-        响应 status 区分四种结局：decided / candidates / missing / no_match
+        关键词路由优先 + LLM tool-use 兜底；
+        数据来源三路：taizhang > file_path > kb_fallback。
         """
-        defects = taizhang_to_defects(req.taizhang) if req.taizhang else []
-        result = _dispatcher().dispatch(
+        from ..services import AskService
+
+        defects = taizhang_to_defects(req.taizhang) if req.taizhang else None
+        svc = AskService.build(agent=_agent())  # 复用全局 agent 单例
+        result = svc.ask(
             question=req.question,
             defects=defects,
+            file_path=req.file_path or "",
+            use_kb_fallback=req.use_kb_fallback,
             period=req.period or "",
             raw_log=req.raw_log or "",
+            defect_id=req.defect_id or "",
         )
         return AskResponse(**result.to_dict())
 

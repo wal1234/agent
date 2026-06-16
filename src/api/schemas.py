@@ -182,16 +182,17 @@ class KBCrossCheckResponse(BaseModel):
 # 统一收口入口 /api/v1/ask
 # ============================================================
 class AskRequest(BaseModel):
-    """统一智能问答入口
+    """统一智能问答入口（V3）
 
-    一句话调度：路由器先解析意图，再反射调用对应分析器。
-    `taizhang` 可选——若问题需要 defects 上下文（如 quality/cluster/trend），
-    必须传；问知识库画像 / 历史模式时不需要。
+    数据来源三路优先级：taizhang > file_path > 知识库回退。
     """
     question: str = Field(..., description="自然语言问题，如 'BUG-007 是谁的锅'")
-    taizhang: Optional[TaiZhangIn] = Field(None, description="台账数据（可选）")
-    period: Optional[str] = Field("", description="趋势分析周期，路由到 trend 时使用")
-    raw_log: Optional[str] = Field("", description="错误日志，路由到 rca 时使用")
+    taizhang: Optional[TaiZhangIn] = Field(None, description="台账数据（最高优先）")
+    file_path: Optional[str] = Field("", description="服务端可读的台账 JSON 路径")
+    use_kb_fallback: bool = Field(True, description="前两个都没有时是否回退知识库")
+    period: Optional[str] = Field("", description="趋势分析周期")
+    raw_log: Optional[str] = Field("", description="错误日志（rca 用）")
+    defect_id: Optional[str] = Field("", description="缺陷 ID（responsibility/dedup/rca 用）")
 
 
 class IntentScoreOut(BaseModel):
@@ -203,15 +204,16 @@ class IntentScoreOut(BaseModel):
 
 
 class AskResponse(BaseModel):
-    """统一应答
+    """统一应答（V3）
 
     status:
-      - decided    路由唯一命中，report_md 即结果
-      - candidates 阈值或 margin 不达，需要用户在 top 中二选一
-      - missing    意图正确但缺少前置上下文（如未传 taizhang）
-      - no_match   完全无法识别
+      - decided          关键词路由命中并执行成功
+      - decided_by_llm   LLM 兜底命中并执行成功（V3 新增）
+      - candidates       关键词路由有候选/歧义
+      - missing          意图正确但缺前置上下文
+      - no_match         完全无法识别
     """
-    status: str = Field(..., description="decided / candidates / missing / no_match")
+    status: str = Field(..., description="decided / decided_by_llm / candidates / missing / no_match")
     intent: Optional[str] = None
     intent_name: Optional[str] = None
     handler: Optional[str] = None
@@ -220,3 +222,7 @@ class AskResponse(BaseModel):
     top: List[IntentScoreOut] = []
     reason: Optional[str] = None
     hint: Optional[str] = None
+    # V3 新增
+    tool_called: Optional[str] = None
+    route_path: str = "keyword"
+    defects_source: Optional[str] = None
