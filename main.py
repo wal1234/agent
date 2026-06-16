@@ -328,48 +328,56 @@ def dedup(ctx, json_file, defect_id, top_k, add_to_kb, output):
 # ============================================================
 @cli.command()
 @click.argument("question")
-@click.option("--file", "json_file", default="", help="台账 JSON（命中需要 defects 的意图时必传）")
+@click.option("--file", "json_file", default="",
+              help="台账 JSON（命中需要 defects 的意图时必传）")
+@click.option("--no-kb-fallback", is_flag=True,
+              help="禁止数据兜底回退到知识库")
 @click.option("--period", default="", help="趋势分析周期，如 '2025年'")
-@click.option("--raw-log", default="", help="错误日志，路由到 rca 时使用")
+@click.option("--raw-log", default="", help="错误日志")
+@click.option("--defect-id", default="", help="缺陷 ID（rca/responsibility/dedup 用）")
 @click.option("--output", default="", help="报告输出路径")
 @click.pass_context
-def ask(ctx, question, json_file, period, raw_log, output):
+def ask(ctx, question, json_file, no_kb_fallback, period, raw_log, defect_id, output):
     """自然语言一句话调度（统一入口）
 
     \b
     示例：
-      python main.py ask "做一份数据质量分析" --file data/knowledge_base/defects.jsonl
-      python main.py ask "BUG-007 是谁的锅"     --file data/knowledge_base/defects.jsonl
-      python main.py ask "知识库画像"
+      python main.py ask "做一份数据质量分析" --file data/samples/your-taizhang.json
+      python main.py ask "BUG-007 是谁的锅"     --file your-taizhang.json --defect-id BUG-007
+      python main.py ask "知识库画像"   # 走 kb_fallback，不需要 file
     """
-    from src.router import IntentDispatcher
+    from src.services import AskService
 
-    defects = load_defects(json_file) if json_file else []
-    dispatcher = IntentDispatcher.build(agent=ctx.obj["agent"])
-    result = dispatcher.dispatch(
+    defects = load_defects(json_file) if json_file else None
+    svc = AskService.build(agent=ctx.obj["agent"])
+    result = svc.ask(
         question=question,
         defects=defects,
+        use_kb_fallback=not no_kb_fallback,
         period=period,
         raw_log=raw_log,
+        defect_id=defect_id,
     )
 
-    if result.status == "decided":
-        click.echo(f"✅ 命中意图: [{result.intent}] {result.intent_name} "
-                   f"(score={result.score})")
+    if result.status in ("decided", "decided_by_llm"):
+        tag = "命中" if result.status == "decided" else "LLM 兜底"
+        path_label = result.route_path
+        click.echo(f"✅ [{tag}] handler={result.handler}  route={path_label}  "
+                   f"data_src={result.defects_source}")
         click.echo("─" * 60)
-        click.echo(result.report_md)
+        click.echo(result.report_md or "")
         _output(result.report_md or "", output or None)
     elif result.status == "candidates":
-        click.echo(f"⚠️  存在歧义: {result.reason}")
-        click.echo("候选意图（请重新提问，明确其一）：")
+        click.echo(f"⚠️  存在歧义 ({result.route_path}): {result.reason}")
+        click.echo(f"   {result.hint or ''}")
         for s in result.top:
             click.echo(f"  - [{s['intent']}] {s['name']}  score={s['score']}")
     elif result.status == "missing":
         click.echo(f"❌ 缺少前置上下文（intent={result.intent}）")
         click.echo(f"   {result.hint}")
         sys.exit(1)
-    else:
-        click.echo(f"❌ 未识别意图: {result.reason}")
+    else:  # no_match
+        click.echo(f"❌ 未识别意图: {result.reason or ''}")
         click.echo(f"   {result.hint or ''}")
         sys.exit(1)
 
