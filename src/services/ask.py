@@ -103,8 +103,7 @@ class AskService:
             agent=agent,
             router=IntentRouter.from_yaml(intents_yaml),
             slot_extractor=SlotExtractor.from_yaml(intents_yaml),
-            llm=agent.llm,
-        )
+        )  # __init__ 内部 llm = llm or agent.llm 兜底，无需在此显式传
 
     # ============================================================
     # 入口
