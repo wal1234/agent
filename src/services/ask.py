@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -19,6 +18,7 @@ from typing import Any, Dict, List, Optional
 from ..agent import DefectHunterAgent
 from ..models import Defect
 from ..router import IntentRouter
+from ..router._id_extract import extract_defect_id
 from ..router.slots import SlotExtractor
 from ..tools import TOOL_REGISTRY, ToolCtx, set_ctx
 from ..utils import LLMClient
@@ -26,8 +26,6 @@ from ._loader import resolve_defects
 from ._llm_fallback import llm_pick_tool
 
 logger = logging.getLogger(__name__)
-
-_BUG_ID_RE = re.compile(r"([A-Z]+[A-Z0-9_-]*\d{2,})")
 
 
 @dataclass
@@ -290,7 +288,7 @@ class AskService:
             return ("此意图需要台账数据。请通过 defects/file_path 传入，"
                     "或先 `python main.py kb import` 入库（再让兜底走知识库）。")
 
-        did = slots.get("defect_id") or _extract_defect_id(question)
+        did = slots.get("defect_id") or extract_defect_id(question)
 
         if "defect" in needs:
             if not did:
@@ -305,10 +303,3 @@ class AskService:
                 return "RCA 需要：① 一条 BUG-id 命中台账，或 ② 一段错误日志（raw_log）。"
 
         return None
-
-
-def _extract_defect_id(question: str) -> str:
-    if not question:
-        return ""
-    m = _BUG_ID_RE.search(question)
-    return m.group(1) if m else ""
