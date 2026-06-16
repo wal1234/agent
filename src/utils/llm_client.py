@@ -2,6 +2,7 @@
 LLM客户端：封装多厂商大模型调用接口
 支持火山方舟、OpenAI、Anthropic等，统一参数格式和错误处理
 """
+import json
 import os
 import time
 import logging
@@ -197,9 +198,8 @@ class LLMClient:
                 first = tool_calls[0]
                 name = getattr(first.function, "name", None)
                 raw_args = getattr(first.function, "arguments", "") or "{}"
-                import json as _json
                 try:
-                    args = _json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                    args = json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
                 except Exception:
                     args = {}
                 return name, args
