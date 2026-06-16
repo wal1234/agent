@@ -152,6 +152,68 @@ class LLMClient:
         logger.error("LLM call failed after %d retries: %s", max_retries, last_err)
         return None
 
+    def complete_with_tools(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list,
+        tool_choice: str = "auto",
+        max_retries: int = 2,
+    ):
+        """单步 tool-use：返回 (tool_name, args_dict)；LLM 没选/失败 → (None, {})
+
+        仅支持 OpenAI 兼容协议（volcengine / ark / openai），anthropic 暂走 None。
+        """
+        if not self.api_key:
+            return None, {}
+        if self.provider not in ("volcengine", "ark", "openai"):
+            logger.warning("complete_with_tools: provider %s 暂不支持，回退 None",
+                           self.provider)
+            return None, {}
+
+        self._ensure_client()
+        if not self._client:
+            return None, {}
+
+        last_err = None
+        for retry in range(max_retries):
+            try:
+                resp = self._client.chat.completions.create(
+                    model=self.model,
+                    messages=[
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    tools=tools,
+                    tool_choice=tool_choice,
+                    max_tokens=self.max_tokens,
+                    temperature=self.temperature,
+                )
+                msg = resp.choices[0].message
+                tool_calls = getattr(msg, "tool_calls", None) or []
+                if not tool_calls:
+                    return None, {}
+
+                first = tool_calls[0]
+                name = getattr(first.function, "name", None)
+                raw_args = getattr(first.function, "arguments", "") or "{}"
+                import json as _json
+                try:
+                    args = _json.loads(raw_args) if isinstance(raw_args, str) else dict(raw_args)
+                except Exception:
+                    args = {}
+                return name, args
+
+            except Exception as e:  # noqa: BLE001
+                last_err = str(e)
+                logger.error("complete_with_tools failed (retry %d/%d): %s",
+                             retry + 1, max_retries, e)
+                if retry < max_retries - 1:
+                    time.sleep(2 ** retry)
+
+        logger.error("complete_with_tools exhausted retries: %s", last_err)
+        return None, {}
+
     def is_configured(self) -> bool:
         """LLM 是否就绪可调用（仅看 api_key 是否非空，不发起网络）"""
         return bool(self.api_key)
