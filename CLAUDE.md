@@ -73,6 +73,20 @@ src/analyzers/*.py  五个独立分析器
 - `Defect.priority` 是 `Priority` 枚举（P0/P1/P2/P3），CSV 加载时 `main.py:load_defects_from_csv` 会做枚举转换。新加字段时记得在 `Defect.to_dict()` / `Defect.from_dict()` 两侧同步处理枚举序列化。
 - `Defect.is_severe` 是判断 P0/P1 的便捷属性，在统计中频繁使用。
 
+### V3 统一接口约束（自 2026-06）
+
+`/api/v1/ask` 与 `python main.py ask` 走 `src/services/ask.py::AskService`，
+**不要绕过它**直接调 `IntentDispatcher`（dispatcher 仅服务于其他 15 个底层 endpoint）。
+
+新增意图的步骤：
+1. `src/agent.py` 加方法
+2. `config/intents.yaml` 加 intent + slots
+3. `src/tools/` 加 `@tool` 模块
+4. `src/tools/__init__.py:TOOL_REGISTRY` 加一行映射
+
+`AskService` 自动经由 `TOOL_REGISTRY` 反射，**不要再写 if-else 分发**。
+LLM 兜底走单步 tool-use（D1），**不要引入 ReAct 多轮**——超出单 tool 能表达的需求应作为编排子图（`/analyze/full`）而不是兜底。
+
 ## 真实台账驱动的优先级（重要）
 
 `docs/智能体设计文档.md` 中明确：基于 199 条真实数据的特征，能力优先级与 Skill 通用描述**不同**：

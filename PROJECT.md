@@ -103,7 +103,30 @@ zhinengtest/
 | CORS | ✅ |
 | `python main.py serve` 启动 uvicorn | ✅ |
 
-### 3.3 LLM 接入（已实现）
+### 3.3 V3 统一对外接口（已实现）
+
+| 模块 | 状态 |
+|------|------|
+| `AskService`（关键词路由 + LLM 兜底） | ✅ |
+| `TOOL_REGISTRY` 唯一调用契约 | ✅ |
+| `LLMClient.complete_with_tools` 单步 tool-use | ✅ |
+| `/api/v1/ask` 三路数据来源（inline / file_path / kb_fallback） | ✅ |
+| CLI `python main.py ask "..."` 同源 | ✅ |
+| 11 个 `@tool` 模块（langchain-core） | ✅ |
+
+**调用链**：
+
+```
+ask(question)
+ → resolve_defects [inline > file > kb]
+ → IntentRouter (关键词 0 token)
+   ├─ decided → SlotExtractor → TOOL_REGISTRY[handler].invoke
+   └─ 未命中 → LLMClient.complete_with_tools (tool_choice=auto, 1 次)
+              → TOOL_REGISTRY[name].invoke
+              （LLM 未配 → 返回候选 + ARK_API_KEY 配置引导）
+```
+
+### 3.4 LLM 接入（已实现）
 
 | Provider | base_url | 环境变量 | 状态 |
 |----------|----------|---------|------|
