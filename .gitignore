@@ -38,3 +38,4 @@ config/local.yaml
 data/*.json
 data/*.csv
 data/*.xlsx
+.venv-py312/
