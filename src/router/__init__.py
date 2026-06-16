@@ -6,6 +6,7 @@ from .intent_router import (
     RouteDecision,
     ScoringConfig,
 )
+from .slots import ExtractedSlots, SlotExtractor, SlotRule
 from .dispatcher import IntentDispatcher, DispatchResult
 
 __all__ = [
@@ -14,6 +15,9 @@ __all__ = [
     "IntentScore",
     "RouteDecision",
     "ScoringConfig",
+    "SlotExtractor",
+    "SlotRule",
+    "ExtractedSlots",
     "IntentDispatcher",
     "DispatchResult",
 ]

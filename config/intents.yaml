@@ -52,6 +52,10 @@ intents:
     keywords:
       strong: ["趋势", "帕累托", "月度分布", "周期", "风险研判", "占比", "排行"]
       weak:   ["走势", "月份", "周", "排名", "分布", "汇总"]
+    slots:
+      period:
+        regex: '(\d{4}-\d{2})\s*[~～\-至]\s*(\d{4}-\d{2})'
+        template: "{0} ~ {1}"
     examples:
       - 看下本季度的趋势
       - 帕累托分析
@@ -64,6 +68,14 @@ intents:
     keywords:
       strong: ["根因", "根本原因", "故障原因", "5why", "报错原因", "异常溯源"]
       weak:   ["原因", "异常", "报错", "日志", "堆栈", "为什么"]
+    slots:
+      defect_id:
+        # BUG-007 / YYZL-172490 / DEF_0001 等格式
+        regex: '([A-Z]+[A-Z0-9_-]*\d{2,})'
+      raw_log:
+        # 多行 / 含 Exception / Traceback → 视为日志贴入
+        multiline_threshold: 2
+        triggers: ["Exception", "Traceback", "Caused by"]
     examples:
       - 这条 BUG 的根因是什么
       - 看下这段错误日志的根因
@@ -88,6 +100,9 @@ intents:
     keywords:
       strong: ["责任界定", "责任划分", "责任人", "谁的锅", "归属判定", "定责"]
       weak:   ["责任", "归属", "谁负责"]
+    slots:
+      defect_id:
+        regex: '([A-Z]+[A-Z0-9_-]*\d{2,})'
     examples:
       - BUG-007 是谁的锅
       - 这条缺陷责任怎么定
@@ -113,6 +128,9 @@ intents:
       # （子串包含使两边各 +3 同分，被 margin 闸住）；新增更明确的"单条查重"指向词
       strong: ["缺陷查重", "单条查重", "是否重复", "重复缺陷", "历史相似", "已有缺陷", "重复提单"]
       weak:   ["查重", "重复", "相似", "已经"]
+    slots:
+      defect_id:
+        regex: '([A-Z]+[A-Z0-9_-]*\d{2,})'
     examples:
       - 这个缺陷是不是重复了
       - 找一下历史相似的
