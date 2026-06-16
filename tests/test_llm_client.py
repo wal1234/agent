@@ -29,3 +29,20 @@ def test_config_loading():
     config = load_llm_config()
     assert "provider" in config
     assert "model" in config
+
+
+def test_is_configured_true_when_api_key_present(monkeypatch):
+    """有 api_key 时 is_configured() 返回 True"""
+    from src.utils.llm_client import LLMClient
+    client = LLMClient(provider="volcengine", model="glm-5.1", api_key="sk-test")
+    assert client.is_configured() is True
+
+
+def test_is_configured_false_when_api_key_missing(monkeypatch):
+    """无 api_key 时 is_configured() 返回 False"""
+    from src.utils.llm_client import LLMClient
+    # 清掉所有可能的 ARK 环境变量
+    for k in ("ARK_API_KEY", "VOLC_ARK_API_KEY", "VOLCENGINE_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    client = LLMClient(provider="volcengine", model="glm-5.1", api_key="")
+    assert client.is_configured() is False

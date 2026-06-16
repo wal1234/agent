@@ -152,6 +152,10 @@ class LLMClient:
         logger.error("LLM call failed after %d retries: %s", max_retries, last_err)
         return None
 
+    def is_configured(self) -> bool:
+        """LLM 是否就绪可调用（仅看 api_key 是否非空，不发起网络）"""
+        return bool(self.api_key)
+
     def get_status(self) -> Dict[str, Any]:
         """获取LLM客户端状态"""
         return {
