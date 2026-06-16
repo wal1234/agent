@@ -109,12 +109,14 @@ intents:
     handler: dedup
     needs: [defect]
     keywords:
-      strong: ["查重", "是否重复", "重复缺陷", "历史相似", "已有缺陷", "重复提单"]
-      weak:   ["重复", "相似", "已经"]
+      # 把 "查重" 从 strong 移到 weak：避免与 kb_cross_check.strong 中的 "交叉查重" 冲突
+      # （子串包含使两边各 +3 同分，被 margin 闸住）；新增更明确的"单条查重"指向词
+      strong: ["缺陷查重", "单条查重", "是否重复", "重复缺陷", "历史相似", "已有缺陷", "重复提单"]
+      weak:   ["查重", "重复", "相似", "已经"]
     examples:
       - 这个缺陷是不是重复了
       - 找一下历史相似的
-      - 查重
+      - 缺陷查重
 
   - id: kb_profile
     name: 知识库画像

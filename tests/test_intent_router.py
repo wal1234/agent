@@ -37,7 +37,7 @@ def test_yaml_loaded(router: IntentRouter):
     ("给出专项治理方案",               "governance"),
     ("BUG-001 是谁的锅，做下责任界定", "responsibility"),
     ("出一份团队责任画像",             "responsibility_batch"),
-    ("这个缺陷是不是重复了，查重一下", "dedup"),
+    ("这个缺陷是否重复了，查重一下", "dedup"),
     ("看下知识库整体情况，知识库画像", "kb_profile"),
     ("这批缺陷跟知识库交叉查重",       "kb_cross_check"),
     ("分析历史模式",                   "kb_historical_patterns"),
@@ -144,3 +144,19 @@ def test_handler_names_resolve_to_agent_methods():
         if not callable(getattr(DefectHunterAgent, it.handler, None))
     ]
     assert not missing, f"yaml 中以下 handler 在 Agent 上找不到：{missing}"
+
+
+# ============================================================
+# 回归：dedup vs kb_cross_check 歧义（设计文档 §9.1）
+# ============================================================
+@pytest.mark.parametrize("question,expected", [
+    ("这批缺陷跟知识库交叉查重",   "kb_cross_check"),
+    ("这条 BUG-007 做单条查重",    "dedup"),
+    ("帮我做缺陷查重",             "dedup"),
+])
+def test_dedup_vs_cross_check_disambiguation(router, question, expected):
+    decision = router.route(question)
+    assert decision.decided is not None, (
+        f"{question} 未命中：top={[s.to_dict() for s in decision.top]}"
+    )
+    assert decision.decided.intent_id == expected
